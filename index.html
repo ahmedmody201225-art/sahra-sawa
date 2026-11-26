@@ -269,7 +269,7 @@ function countdown(){
 }
 const fmt=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
 function tick(){
- $('play').textContent=document.body.classList.contains('frame')?'ابدأوا سوا 3-2-1':S.playing?'⏸':'▶';
+ $('play').textContent=document.body.classList.contains('frame')?'ابدأوا سوا ⏱':S.playing?'⏸':'▶';
  if(!P||!P.ready()){$('time').textContent='0:00 / 0:00';return}
  const d=P.duration(),t=P.time();
  if(!dragging){$('seek').max=Math.floor(d);$('seek').value=Math.floor(t);$('time').textContent=fmt(t)+' / '+fmt(d)}
