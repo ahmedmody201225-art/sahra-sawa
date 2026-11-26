@@ -44,6 +44,12 @@ body.big #controls{position:fixed;bottom:0;left:0;right:0;z-index:11;background:
  body:not(.big) #controls{grid-column:1;grid-row:4;direction:ltr}
  body:not(.big) #time,body:not(.big) #fileBtn{display:none}
 }
+ #holder iframe.page{pointer-events:auto;background:#fff}
+#count{position:absolute;inset:0;display:grid;place-items:center;font-size:72px;font-weight:700;color:var(--acc);background:#000a;z-index:4;pointer-events:none}
+#openTab{margin:0 12px;color:var(--acc);font-size:13px;text-align:center}
+body.frame #back,body.frame #fwd,body.frame #seek,body.frame #mute,body.frame #time{display:none}
+body.frame #controls{justify-content:space-between}
+body.frame.big #controls{top:0;bottom:auto;left:auto;background:#000a}
 </style>
 </head>
 <body>
@@ -57,7 +63,8 @@ body.big #controls{position:fixed;bottom:0;left:0;right:0;z-index:11;background:
  <header><div id="status">بيوصل…</div><button id="share" class="main">ابعت الدعوة</button></header>
  <div id="stage">
   <div id="holder"></div>
-  <div id="empty">حط لينك فيديو تحت<br>YouTube أو لينك مباشر mp4 / m3u8</div>
+  <div id="empty">حط لينك فيديو تحت<br>YouTube أو mp4 / m3u8 بيتزامنوا<br>وأي لينك تاني بيتفتح كصفحة</div>
+  <div id="count" hidden></div>
   <button id="tap" hidden>دوس هنا عشان الفيديو يشتغل ▶</button>
  </div>
  <div id="controls">
@@ -69,6 +76,7 @@ body.big #controls{position:fixed;bottom:0;left:0;right:0;z-index:11;background:
   <button id="full" aria-label="تكبير">⛶</button>
  </div>
  <div id="time">0:00 / 0:00</div>
+ <a id="openTab" target="_blank" rel="noopener noreferrer" hidden>الصفحة مش ظاهرة؟ افتحها في تبويب لوحدها ↗</a>
  <form id="load" class="row"><input id="url" placeholder="الصق لينك الفيديو هنا" dir="ltr" inputmode="url"><button>شغّل</button></form>
  <button id="fileBtn">أو افتح ملف من موبايلك (كل واحد يختار نفس الملف)</button>
  <input id="file" type="file" accept="video/*" hidden>
@@ -148,6 +156,7 @@ function receive(m){
  if(m.k==='hello'){send({k:'here'});if(S.ver)send({k:'state',s:{...S,t:position()}})}
  if(m.k==='ping')send({k:'pong',to:m.id,at:m.at});
  if(m.k==='pong'&&m.to===me)lag=Math.min(2,(Date.now()-m.at)/2000);
+ if(m.k==='count')countdown();
  if(m.k==='chat')note(String(m.name).slice(0,20)+': '+String(m.text).slice(0,500),'msg');
  if(m.k==='state'){
   const n=m.s, newer=n.ver>S.ver||(n.ver===S.ver&&n.by>S.by);
@@ -187,7 +196,7 @@ function youtubeId(u){
 }
 const script=src=>new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>{s.remove();no()};document.head.append(s)});
 let loadNo=0, ytApi;
-function reset(){if(P)P.destroy();P=null;$('holder').textContent='';$('tap').hidden=true;blockedSince=0}
+function reset(){if(P)P.destroy();P=null;$('holder').textContent='';document.body.classList.remove('frame');$('openTab').hidden=true;$('empty').textContent='حط لينك فيديو تحت';$('tap').hidden=true;blockedSince=0}
 async function loadSource(src){
  const no=++loadNo;reset();$('empty').hidden=!!src;
  if(!src)return;
@@ -223,7 +232,11 @@ async function videoPlayer(url,hls,no=loadNo){
  const v=document.createElement('video');v.playsInline=true;v.preload='auto';$('holder').append(v);
  let h=null;
  v.onloadedmetadata=()=>apply(true);
- v.onerror=()=>fail('اللينك ده مش فيديو مباشر أو الموقع مانع تشغيله');
+ v.onerror=()=>{
+  if(no!==loadNo)return;
+  if(url.startsWith('blob:')||/\.(mp4|m4v|webm|mov|mkv|m3u8)$/i.test(new URL(url).pathname))fail('الفيديو ده مش شغال: الصيغة مش مدعومة أو الموقع مانع تشغيله');
+  else pagePlayer(url);
+ };
  P={ready:()=>v.readyState>=1,time:()=>v.currentTime,duration:()=>isFinite(v.duration)?v.duration:0,
   paused:()=>v.paused,moving:()=>!v.paused&&!v.seeking&&v.readyState>=3,
   play:()=>v.play().catch(e=>{if(e.name==='NotAllowedError')$('tap').hidden=false}),pause:()=>v.pause(),
@@ -236,9 +249,27 @@ async function videoPlayer(url,hls,no=loadNo){
   h.loadSource(url);h.attachMedia(v);
  }else v.src=url;
 }
+// صفحة من موقع تاني: المتصفح مايسمحش نتحكم في مشغلها، فبنعرضها بس
+function pagePlayer(url){
+ reset();
+ const u=new URL(url);
+ if(u.origin===location.origin)return fail('اللينك ده مش فيديو');
+ const f=document.createElement('iframe');f.className='page';
+ // من غير allow-popups و allow-top-navigation عشان الإعلانات ماتخطفش الصفحة
+ f.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-presentation');
+ f.allow='autoplay; fullscreen; encrypted-media';f.allowFullscreen=true;f.src=u.href;
+ $('holder').append(f);document.body.classList.add('frame');
+ $('openTab').href=u.href;$('openTab').hidden=false;
+ note('اللينك ده اتفتح كصفحة: التزامن مش تلقائي. كل واحد يجهّز الفيديو عنده، وبعدين دوسوا «ابدأوا سوا».');
+}
+let counting;
+function countdown(){
+ clearInterval(counting);let n=3;$('count').textContent=n;$('count').hidden=false;
+ counting=setInterval(()=>{n--;$('count').textContent=n||'يلا ▶';if(n<0){clearInterval(counting);$('count').hidden=true}},1000);
+}
 const fmt=s=>{s=Math.floor(s||0);const h=Math.floor(s/3600),m=Math.floor(s/60)%60;return(h?h+':'+String(m).padStart(2,'0'):m)+':'+String(s%60).padStart(2,'0')};
 function tick(){
- $('play').textContent=S.playing?'⏸':'▶';
+ $('play').textContent=document.body.classList.contains('frame')?'ابدأوا سوا 3-2-1':S.playing?'⏸':'▶';
  if(!P||!P.ready()){$('time').textContent='0:00 / 0:00';return}
  const d=P.duration(),t=P.time();
  if(!dragging){$('seek').max=Math.floor(d);$('seek').value=Math.floor(t);$('time').textContent=fmt(t)+' / '+fmt(d)}
@@ -247,7 +278,10 @@ function tick(){
  else{blockedSince=0;$('tap').hidden=true}
 }
 $('tap').onclick=()=>{$('tap').hidden=true;blockedSince=0;apply(true)};
-$('play').onclick=()=>{if(S.src)act({playing:!S.playing})};
+$('play').onclick=async()=>{
+ if(document.body.classList.contains('frame')){if(await send({k:'count'}))setTimeout(countdown,lag*1000)}
+ else if(S.src)act({playing:!S.playing});
+};
 const jump=n=>{if(S.src)act({t:Math.max(0,position()+n)})};
 $('back').onclick=()=>jump(-10);$('fwd').onclick=()=>jump(10);
 $('seek').oninput=()=>{dragging=true;$('time').textContent=fmt($('seek').value)+' / '+fmt($('seek').max)};
