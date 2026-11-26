@@ -207,6 +207,8 @@ async function loadSource(src){
  }
  let u;try{u=new URL(src)}catch{return}
  if(!/^https?:$/.test(u.protocol))return;
+ // لينك مشاركة Dropbox بيفتح صفحة معاينة، و raw=1 بيجيب الملف نفسه
+ if(/(^|\.)dropbox\.com$/.test(u.hostname)){u.searchParams.delete('dl');u.searchParams.set('raw','1')}
  const id=youtubeId(u);
  if(id){
   try{
